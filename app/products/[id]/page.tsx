@@ -30,7 +30,7 @@ export default function ProductDetail(){
  const simRef=useRef<HTMLDivElement>(null);
  const stockOf=(s:string)=>stockFor(s,color);
  const colourOut=(c:string)=>vs?sizes.every(s=>stockFor(s,c)<=0):false;
- const { add }=useCart();
+ const { add, items: cartItems }=useCart();
 
  useEffect(()=>{
   const ok=sizes.filter(s=>stockOf(s)>0);
@@ -59,7 +59,12 @@ export default function ProductDetail(){
   if(colors.length>1&&!color){ setNote("Please choose a colour"); return; }
   if(left<=0){ setNote("This size is sold out"); return; }
   setNote("");
-  add({id:product.id,name:product.name,cat:product.cat,price:product.price,old:product.old,image:gallery[0]},size,colors.length===1?colors[0]:color);
+  const colorKey=colors.length===1?colors[0]:color;
+  const inCart=cartItems.filter(i=>i.id===product.id&&i.size===size&&i.color===colorKey).reduce((n,i)=>n+i.qty,0);
+  const inCartAll=cartItems.filter(i=>i.id===product.id).reduce((n,i)=>n+i.qty,0);
+  const maxQ=product.maxQty??10;
+  if(inCartAll>=maxQ){ setNote(`You can buy at most ${maxQ} of this product in one order.`); return; }
+  if(!add({id:product.id,name:product.name,cat:product.cat,price:product.price,old:product.old,image:gallery[0]},size,colorKey,left)){ setNote(`Only ${left} available in this size. You already have ${inCart} in your bag.`); return; }
   if(go){ router.push("/checkout"); return; }
   setAdded(true); setTimeout(()=>setAdded(false),1500);
  }
