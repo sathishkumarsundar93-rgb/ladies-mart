@@ -5,7 +5,8 @@ export type CartItem = { id: number; name: string; cat: string; price: number; o
 type NewItem = Omit<CartItem, "size" | "color" | "qty">;
 type Cart = {
   items: CartItem[]; count: number; subtotal: number; shipping: number; total: number;
-  add: (p: NewItem, size?: string, color?: string) => void;
+  add: (p: NewItem, size?: string, color?: string, limit?: number) => boolean;
+  applyPrices: (list: { id: number; price: number; old: number }[]) => void;
   setQty: (id: number, size: string, color: string, qty: number) => void;
   remove: (id: number, size: string, color: string) => void;
   clear: () => void;
@@ -33,10 +34,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, ready]);
 
   const same = (a: CartItem, id: number, size: string, color: string) => a.id === id && a.size === size && a.color === color;
-  const add: Cart["add"] = (p, size = "M", color = "") =>
+  // returns false when the bag already holds all the stock that is available (limit)
+  const add: Cart["add"] = (p, size = "M", color = "", limit) => {
+    const have = items.find((i) => same(i, p.id, size, color))?.qty ?? 0;
+    if (limit !== undefined && have + 1 > limit) return false;
     setItems((old) => old.some((i) => same(i, p.id, size, color))
       ? old.map((i) => same(i, p.id, size, color) ? { ...i, qty: i.qty + 1 } : i)
       : [...old, { ...p, size, color, qty: 1 }]);
+    return true;
+  };
+  const applyPrices: Cart["applyPrices"] = (list) =>
+    setItems((old) => {
+      let changed = false;
+      const next = old.map((i) => {
+        const u = list.find((x) => x.id === i.id);
+        if (u && (u.price !== i.price || u.old !== i.old)) { changed = true; return { ...i, price: u.price, old: u.old }; }
+        return i;
+      });
+      return changed ? next : old;
+    });
   const setQty: Cart["setQty"] = (id, size, color, qty) =>
     setItems((old) => qty < 1 ? old.filter((i) => !same(i, id, size, color)) : old.map((i) => same(i, id, size, color) ? { ...i, qty } : i));
   const remove: Cart["remove"] = (id, size, color) => setItems((old) => old.filter((i) => !same(i, id, size, color)));
@@ -45,11 +61,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const count = items.reduce((n, i) => n + i.qty, 0);
   const subtotal = items.reduce((n, i) => n + i.price * i.qty, 0);
   const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE;
-  return <Ctx.Provider value={{ items, count, subtotal, shipping, total: subtotal + shipping, add, setQty, remove, clear }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ items, count, subtotal, shipping, total: subtotal + shipping, add, applyPrices, setQty, remove, clear }}>{children}</Ctx.Provider>;
 }
 
 export function useCart() {
   const c = useContext(Ctx);
   if (!c) throw new Error("useCart must be used inside <CartProvider>");
   return c;
-}
+    }
